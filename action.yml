@@ -1,0 +1,49 @@
+name: 'zkPerf Audit'
+description: 'Audit Python functions with Monster hash orbifold coordinates and risk scoring'
+branding:
+  icon: 'shield'
+  color: 'purple'
+inputs:
+  path:
+    description: 'Path to audit (default: .)'
+    default: '.'
+  apply:
+    description: 'Apply decorators to source (true/false)'
+    default: 'false'
+  upload-shards:
+    description: 'Upload shard results as artifact'
+    default: 'true'
+outputs:
+  functions:
+    description: 'Total functions audited'
+  high-risk:
+    description: 'High risk function count'
+  shards:
+    description: 'Path to shards.json'
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Run zkPerf audit
+      shell: bash
+      run: |
+        python ${{ github.action_path }}/zkperf_audit.py ${{ inputs.path }}           ${{ inputs.apply == 'true' && '--apply' || '--emit-patches' }}
+
+    - name: Set outputs
+      shell: bash
+      run: |
+        RESULT=$(cat /tmp/zkperf-audit-result.json 2>/dev/null || echo '{}')
+        echo "functions=$(echo $RESULT | python3 -c 'import json,sys;print(json.load(sys.stdin).get("functions",0))')" >> $GITHUB_OUTPUT
+        echo "high-risk=$(echo $RESULT | python3 -c 'import json,sys;print(json.load(sys.stdin).get("high_risk",0))')" >> $GITHUB_OUTPUT
+        echo "shards=/tmp/zkperf-shards.json" >> $GITHUB_OUTPUT
+
+    - name: Upload shards
+      if: inputs.upload-shards == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: zkperf-shards
+        path: /tmp/zkperf-shards.json
